@@ -6,10 +6,16 @@ Reference
 Dust
 ----
 
-The functions in ``dustysn`` are based off the mass absorption coefficients
-from `Sarangi et al. 2022 <https://ui.adsabs.harvard.edu/abs/2022A%26A...668A..57S/abstract>`__.
 Currently, the supported compositions are carbon and silicate dust. The carbon dust can have
 grain sizes of 0.01, 0.1, or 1.0 microns, while the silicate dust can have grain sizes of 0.1 microns.
+
+The carbon mass absorption coefficients are for amorphous carbon, computed by Arka Sarangi following
+`Sarangi et al. 2022 <https://ui.adsabs.harvard.edu/abs/2022A%26A...668A..57S/abstract>`__
+using the optical constants from `Zubko et al. 2004 <https://ui.adsabs.harvard.edu/abs/2004ApJS..152..211Z/abstract>`__.
+These are not graphite, so they will not match the Draine graphite opacities.
+The silicate mass absorption coefficients come from a separate source and are consistent with
+the Draine astronomical silicate opacities. The silicate table covers rest-frame wavelengths of
+5.24 to 160 microns; values at shorter wavelengths are linearly extrapolated.
 
 Models
 ------

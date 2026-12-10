@@ -497,9 +497,9 @@ def log_prior(theta, priors, n_components=1, flat_mass_prior=True,
             # Apply Gaussian prior on total dust mass
             mass_prior = -0.5 * ((log_total_mass - mu_mass) / sigma_mass)**2
             if flat_mass_prior:
-                return -np.log(10 ** sigma)
+                return 0.0
             else:
-                return -np.log(10 ** sigma) + mass_prior
+                return mass_prior
         else:
             return -np.inf
 
@@ -521,9 +521,9 @@ def log_prior(theta, priors, n_components=1, flat_mass_prior=True,
                 # Apply Gaussian prior on total dust mass
                 mass_prior = -0.5 * ((log_total_mass - mu_mass) / sigma_mass)**2
                 if flat_mass_prior:
-                    return -np.log(10 ** sigma)
+                    return 0.0
                 else:
-                    return -np.log(10 ** sigma) + mass_prior
+                    return mass_prior
             else:
                 return -np.inf
         else:
@@ -549,9 +549,9 @@ def log_prior(theta, priors, n_components=1, flat_mass_prior=True,
                 # Apply Gaussian prior on total dust mass
                 mass_prior = -0.5 * ((log_total_mass - mu_mass) / sigma_mass)**2
                 if flat_mass_prior:
-                    return -np.log(10 ** sigma)
+                    return 0.0
                 else:
-                    return -np.log(10 ** sigma) + mass_prior
+                    return mass_prior
             else:
                 return -np.inf
         else:
@@ -1416,18 +1416,15 @@ def fit_dust_model(obs_wave, obs_flux, obs_flux_err, obs_limits, redshift, objec
     if initial_pos is None:
         initial_pos = priors
 
-    # Create initial positions
-    pos_in = create_prior(n_walkers, initial_pos)
-    pos_out = pos_in[0:1]
+    # Create initial positions, drawing new ones each pass so walkers are not duplicated
+    pos_out = create_prior(n_walkers, initial_pos)[0:0]
     while len(pos_out) < n_walkers:
+        pos_in = create_prior(n_walkers, initial_pos)
         pos = pos_in[[np.isfinite(log_prior(i, priors, n_components=n_components, add_sigma=add_sigma)) for i in pos_in]]
         pos_out = np.append(pos_out, pos, axis=0)
 
     # Crop to correct length
-    if len(pos_out) != n_walkers:
-        pos = pos_out[1:n_walkers+1]
-    else:
-        pos = pos_out
+    pos = pos_out[:n_walkers]
 
     # Set up arguments for the log-probability function
     args = (obs_wave_samples, obs_flux, obs_flux_err, obs_limits, kappa_interp, redshift, distance, radius,
@@ -1632,7 +1629,8 @@ def fit_dust_model(obs_wave, obs_flux, obs_flux_err, obs_limits, redshift, objec
 def compare_models(obs_wave, obs_flux, obs_flux_err, obs_limits, redshift, object_name, results_1, results_2,
                    results_3, grain_size=0.1, obs_wave_filters=None, obs_trans_filters=None, fig_size=(8, 6),
                    output_dir='.', plot_comparison=True, composition_hot=None, composition_cold=None,
-                   composition_warm=None, dust_type='thin', radius=None, add_sigma=True, distance=None):
+                   composition_warm=None, dust_type='thin', radius=None, add_sigma=True, distance=None,
+                   n_filter_samples=1000):
     """
     Compare 1-component, 2-component, and 3-component dust models.
 
@@ -1684,6 +1682,9 @@ def compare_models(obs_wave, obs_flux, obs_flux_err, obs_limits, redshift, objec
         Luminosity distance in astropy units. If None, it will be calculated from the redshift.
     add_sigma : bool, default True
         If True, add an additional variance to the uncertainties defined by the sigma parameter.
+    n_filter_samples : int, default 1000
+        Number of wavelength samples used to integrate the models through the filters,
+        same as in fit_dust_model.
 
     Returns
     -------
@@ -1699,43 +1700,53 @@ def compare_models(obs_wave, obs_flux, obs_flux_err, obs_limits, redshift, objec
     else:
         raise ValueError(f"distance must be an astropy Quantity or None, not {type(distance)}")
 
+    # Evaluate the models on the same wavelength grid used in fit_dust_model
+    if obs_wave_filters is not None:
+        mins, maxs = np.array([(np.min(i), np.max(i)) for i in obs_wave_filters]).T
+        obs_wave_samples = np.linspace(np.min(mins), np.max(maxs), n_filter_samples) * u.micron
+    else:
+        obs_wave_samples = obs_wave
+
     # Interpolate kappa for the cold component (1 component model)
     wave_kappa_cold, kappa_cold = import_coefficients(grain_size=grain_size, composition=composition_cold,
                                                       interp_grain=False)
-    obs_wave_rest_cold = obs_wave / (1 + redshift)
+    obs_wave_rest_cold = obs_wave_samples / (1 + redshift)
     kappa_interp_cold = interpolate_kappa(wave_kappa_cold, kappa_cold, obs_wave_rest_cold)
 
     # Interpolate kappa for the hot component (2 component model)
     wave_kappa_hot, kappa_hot = import_coefficients(grain_size=grain_size, composition=composition_hot,
                                                     interp_grain=False)
-    obs_wave_rest_hot = obs_wave / (1 + redshift)
+    obs_wave_rest_hot = obs_wave_samples / (1 + redshift)
     kappa_interp_hot = interpolate_kappa(wave_kappa_hot, kappa_hot, obs_wave_rest_hot)
 
     # Interpolate kappa for the warm component (3 component model)
     wave_kappa_warm, kappa_warm = import_coefficients(grain_size=grain_size, composition=composition_warm,
                                                       interp_grain=False)
-    obs_wave_rest_warm = obs_wave / (1 + redshift)
+    obs_wave_rest_warm = obs_wave_samples / (1 + redshift)
     kappa_interp_warm = interpolate_kappa(wave_kappa_warm, kappa_warm, obs_wave_rest_warm)
 
     # Get the best parameters for the first model
-    best_params_1 = [results_1[key][0] for key in results_1.keys()][:-1]
-    log_like_1 = log_likelihood(best_params_1, obs_wave, obs_flux, obs_flux_err, obs_limits,
+    # Exclude total_dust_mass, but keep sigma if it was fit
+    best_params_1 = [results_1[key][0] for key in results_1.keys() if key != 'total_dust_mass']
+    log_like_1 = log_likelihood(best_params_1, obs_wave_samples, obs_flux, obs_flux_err, obs_limits,
                                 kappa_interp_cold, redshift, distance, radius, n_components=1,
                                 obs_wave_filters=obs_wave_filters, obs_trans_filters=obs_trans_filters,
                                 kappa_interp_hot=None, kappa_interp_cold=None, kappa_interp_warm=None,
                                 dust_type=dust_type, add_sigma=add_sigma)
 
     # Get the best parameters for the second model
-    best_params_2 = [results_2[key][0] for key in results_2.keys()][:-1]
-    log_like_2 = log_likelihood(best_params_2, obs_wave, obs_flux, obs_flux_err, obs_limits,
+    # Exclude total_dust_mass, but keep sigma if it was fit
+    best_params_2 = [results_2[key][0] for key in results_2.keys() if key != 'total_dust_mass']
+    log_like_2 = log_likelihood(best_params_2, obs_wave_samples, obs_flux, obs_flux_err, obs_limits,
                                 kappa_interp_hot, redshift, distance, radius, n_components=2,
                                 obs_wave_filters=obs_wave_filters, obs_trans_filters=obs_trans_filters,
                                 kappa_interp_hot=kappa_interp_hot, kappa_interp_cold=kappa_interp_cold,
                                 kappa_interp_warm=kappa_interp_warm, dust_type=dust_type, add_sigma=add_sigma)
 
     # Get the best parameters for the third model
-    best_params_3 = [results_3[key][0] for key in results_3.keys()][:-1]
-    log_like_3 = log_likelihood(best_params_3, obs_wave, obs_flux, obs_flux_err, obs_limits,
+    # Exclude total_dust_mass, but keep sigma if it was fit
+    best_params_3 = [results_3[key][0] for key in results_3.keys() if key != 'total_dust_mass']
+    log_like_3 = log_likelihood(best_params_3, obs_wave_samples, obs_flux, obs_flux_err, obs_limits,
                                 kappa_interp_hot, redshift, distance, radius, n_components=3,
                                 obs_wave_filters=obs_wave_filters, obs_trans_filters=obs_trans_filters,
                                 kappa_interp_hot=kappa_interp_hot, kappa_interp_cold=kappa_interp_cold,
@@ -1994,6 +2005,7 @@ def full_model(filename, object_name, redshift, composition='carbon', grain_size
                              results_2, results_3, grain_size=grain_size, obs_wave_filters=obs_wave_filters,
                              obs_trans_filters=obs_trans_filters, output_dir=output_dir, plot_comparison=plot,
                              composition_hot=composition_hot, composition_cold=composition_cold, composition_warm=composition_warm,
-                             dust_type=dust_type, radius=radius, add_sigma=add_sigma, distance=distance)
+                             dust_type=dust_type, radius=radius, add_sigma=add_sigma, distance=distance,
+                             n_filter_samples=n_filter_samples)
 
     return results

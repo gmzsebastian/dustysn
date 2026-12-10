@@ -1,4 +1,5 @@
 from scipy import interpolate
+from scipy.integrate import trapezoid
 import numpy as np
 from astropy import table
 from astropy.cosmology import Planck18 as cosmo
@@ -30,7 +31,7 @@ def calc_distance(redshift):
     distance : float
         Luminosity distance in cm
     """
-    distance = cosmo.luminosity_distance(z=redshift).to(u.cm)
+    distance = cosmo.luminosity_distance(redshift).to(u.cm)
     return distance
 
 
@@ -195,9 +196,9 @@ def calc_filter_flux(obs_wave, flux_obs, filt_wave, filt_trans):
     weighted_flux = interp_flux * filtered_trans
 
     # Integrate using trapezoidal rule
-    # For photon-counting detector, we need to weight by wavelength
-    numerator = np.trapz(weighted_flux * filtered_waves, filtered_waves)
-    denominator = np.trapz(filtered_trans * filtered_waves, filtered_waves)
+    # For a photon-counting detector and F_nu, weight by 1/lambda (since dnu/nu = dlambda/lambda)
+    numerator = trapezoid(weighted_flux / filtered_waves, filtered_waves)
+    denominator = trapezoid(filtered_trans / filtered_waves, filtered_waves)
 
     # Avoid division by zero
     if denominator == 0:
