@@ -192,7 +192,8 @@ still provide a redshift, as this is used to calculate the rest-frame wavelength
 As you can see there are a couple of problems with this model. First, the single dust model does not accurately fit the bluest data point.
 Second, the model appears very tightly constrained with very small error bars, which is not realistic. To solve the second problem we can introduce
 and additional variance to the model by setting the ``add_sigma`` parameter to ``True`` in the ``fit_dust_model`` function. This parameter will account
-for an underestimation of the flux errors.
+for an underestimation of the flux errors. Fitting ``sigma`` adds a parameter that takes longer to converge,
+so use longer chains when ``add_sigma=True``; ``n_steps=1000`` (the default) is a good starting point.
 
 .. code-block:: python
 
@@ -202,7 +203,7 @@ for an underestimation of the flux errors.
     # Fit the model
     results_1 = fit_dust_model(obs_wave, obs_flux, obs_flux_err, obs_limits, redshift, object_name,
                               composition=composition, grain_size=grain_size, n_components=n_components, n_walkers=n_walkers,
-                              n_steps=n_steps, n_cores=n_cores, sigma_clip=sigma_clip, repeats=repeats,
+                              n_steps=1000, n_cores=n_cores, sigma_clip=sigma_clip, repeats=repeats,
                               obs_wave_filters=obs_wave_filters, obs_trans_filters=obs_trans_filters,
                               plot=True, output_dir='.', add_sigma=True)
 
@@ -243,7 +244,7 @@ To do this, we can simply change the ``n_components`` parameter to 2 in the ``fi
     n_components = 2 # Number of dust components to fit (1 or 2)
 
     # Define the parameters of the fit
-    n_steps = 600 # Number of steps in the MCMC fit
+    n_steps = 1000 # Number of steps in the MCMC fit
     n_walkers = 50 # Number of walkers in the MCMC fit
     n_cores = 6 # Number of parallel cores to use for the fit
     sigma_clip = 2 # Sigma clipping to remove outliers

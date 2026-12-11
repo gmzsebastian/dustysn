@@ -433,13 +433,11 @@ def log_likelihood(theta, obs_wave, obs_flux, obs_flux_err, obs_limits,
         # For each upper limit, calculate the integral term
         for j in np.where(obs_limits)[0]:
             # Calculate how many sigma the model is from the limit
-            z = (obs_flux.value[j] - flux_model.value[j]) / np.abs(obs_flux_err.value[j])
+            z = (obs_flux.value[j] - flux_model.value[j]) / (np.abs(obs_flux_err.value[j]) * (1 + sigma))
 
-            # Use the complementary error function to calculate the integral term
-            # of Equation 8 in https://arxiv.org/pdf/1210.0285
-            prob = 0.5 * (1 + sp.erf(z / np.sqrt(2)))
-            # Add the log of this probability to the likelihood
-            ln_like += np.log(prob) if prob > 0 else -np.inf
+            # Log of the integral term of Equation 8 in https://arxiv.org/pdf/1210.0285
+            # (the normal CDF of z), computed with log_ndtr so it stays finite far above the limit
+            ln_like += sp.log_ndtr(z)
 
     return ln_like
 
@@ -1455,11 +1453,9 @@ def fit_dust_model(obs_wave, obs_flux, obs_flux_err, obs_limits, redshift, objec
                                            repeats=repeats,
                                            emcee_progress=emcee_progress)
 
-    # Only consider the last bit of the chain for parameter estimation
-    if repeats > 1:
-        samples_crop = sampler.chain[:, -n_steps:].reshape((-1, n_dim))
-    else:
-        samples_crop = sampler.chain[:, -int(n_steps*(1-burn_in)):, :].reshape((-1, n_dim))
+    # Only consider the last bit of the chain for parameter estimation, discarding the
+    # burn-in of the final run (after sigma clipping the walkers start out of equilibrium)
+    samples_crop = sampler.chain[:, -int(n_steps*(1-burn_in)):, :].reshape((-1, n_dim))
     last_samples = sampler.chain[:, -1, :]
 
     # Obtain the parametrs of the best fit
