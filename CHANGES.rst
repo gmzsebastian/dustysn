@@ -1,3 +1,15 @@
+0.3 (2026-12-10)
+----------------
+
+- Fixed the sign of the upper-limit likelihood (@tlasecamichelle).
+- Upper limits now include the additional variance from `add_sigma`.
+- Fixed the sigma prior, which was being counted twice.
+- Fixed the filter weighting used for the band-averaged fluxes.
+- Fixed the parameters used by `compare_models` when `add_sigma=True`.
+- Applied burn-in to the final run, and fixed duplicate starting walkers.
+- Added support for the latest versions of numpy and astropy.
+- Corrected the references for the dust opacities.
+
 0.2 (2025-12-03)
 ----------------
 
