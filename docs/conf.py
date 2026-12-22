@@ -6,11 +6,11 @@
 
 import os
 import sys
-from pkg_resources import DistributionNotFound, get_distribution
+from importlib.metadata import PackageNotFoundError, version as get_version
 
 try:
-    __version__ = get_distribution("dustysn").version
-except DistributionNotFound:
+    __version__ = get_version("dustysn")
+except PackageNotFoundError:
     __version__ = "unknown version"
 
 # -- Path setup --------------------------------------------------------------
